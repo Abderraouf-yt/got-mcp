@@ -22,7 +22,7 @@ export const ThoughtNodeSchema = z.object({
     agentTarget: z.string().optional().describe("Target agent persona for this reasoning branch"),
     executionState: z.enum(["queued", "processing", "done"]).optional().describe("Fulfillment state for swarm orchestration"),
     dependencies: z.array(z.string()).optional().describe("Explicit node IDs this thought depends on"),
-    metadata: z.record(z.any()).optional().describe("Arbitrary metadata for the node"),
+    metadata: z.record(z.string(), z.any()).optional().describe("Arbitrary metadata for the node"),
     createdAt: z.string().describe("ISO 8601 timestamp of creation"),
     updatedAt: z.string().describe("ISO 8601 timestamp of last update"),
 }).describe("A single unit of reasoning in the graph");

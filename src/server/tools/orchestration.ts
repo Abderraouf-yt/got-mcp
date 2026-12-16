@@ -250,7 +250,7 @@ export function registerOrchestrationTools(server: McpServer, defaultGraph: Thou
             outputSchema: z.object({
                 nodes: z.array(ThoughtNodeSchema).describe("List of nodes matching the query filters"),
                 count: z.number().describe("Total matches found"),
-                filters: z.record(z.any()).describe("Active filters applied to the query")
+                filters: z.record(z.string(), z.any()).describe("Active filters applied to the query")
             }).describe("List of nodes discovered via orchestration filters")
         },
         async ({ executionState, agentTarget, status, authorId, sessionId }) => {

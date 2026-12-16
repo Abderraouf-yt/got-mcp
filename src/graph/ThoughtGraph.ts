@@ -1662,11 +1662,26 @@ export class ThoughtGraph {
 const sessionRegistry = new Map<string, ThoughtGraph>();
 
 /**
+ * Session IDs are interpolated into filesystem paths and arrive from
+ * untrusted inputs (MCP tool arguments, HTTP query parameters).
+ * Enforce a strict allow-list so a crafted id like "../../.ssh/id_rsa"
+ * can never escape the state directory (CodeQL: uncontrolled data used
+ * in path expression). Letters, digits, underscore, hyphen; 1–64 chars.
+ */
+const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
  * Get a ThoughtGraph instance scoped to a session.
  * Creates a new instance if one doesn't exist for this session.
  * @param sessionId - Unique session identifier (defaults to "default" for backward compat)
+ * @throws Error if sessionId contains characters outside the allow-list
  */
 export function getGraphInstance(sessionId: string = "default"): ThoughtGraph {
+    if (!SESSION_ID_PATTERN.test(sessionId)) {
+        throw new Error(
+            `Invalid sessionId: session IDs must match /^[A-Za-z0-9_-]{1,64}$/ (got ${JSON.stringify(sessionId)})`
+        );
+    }
     if (!sessionRegistry.has(sessionId)) {
         const stateDir = process.env.THOUGHT_GRAPH_STATE_DIR || process.cwd();
         const filename = sessionId === "default"
