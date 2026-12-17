@@ -44,6 +44,7 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "dev": "tsc --watch",
+    "test": "node --import tsx --test tests/*.test.ts",
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
@@ -62,6 +63,7 @@
     "typescript": "^5.9.3",
     "@types/marked": "^5.0.2",
     "@types/pdfmake": "^0.3.2",
-    "@types/proper-lockfile": "^4.1.4"
+    "@types/proper-lockfile": "^4.1.4",
+    "tsx": "^4.23.16"
   }
 }
