@@ -1,6 +1,6 @@
 {
   "name": "@abderraouf-yt/got-mcp",
-  "version": "4.0.1",
+  "version": "4.4.0",
   "description": "Graph of Thoughts (GoT) MCP Server \u2014 bounded, auditable reasoning for AI agents",
   "main": "dist/index.js",
   "bin": {
