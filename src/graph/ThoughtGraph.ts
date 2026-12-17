@@ -100,12 +100,14 @@ export class ThoughtGraph {
         if (!this.persistencePath) return;
 
         // Poll every 500ms. WatchFile is safer than fs.watch across operating systems for basic JSON sync.
-        fs.watchFile(this.persistencePath, { interval: 500 }, (curr, prev) => {
+        // The watcher is unref'd so it never keeps a short-lived process (tests, one-shot CLI runs) alive.
+        const watcher = fs.watchFile(this.persistencePath, { interval: 500 }, (curr, prev) => {
             if (curr.mtime.getTime() !== prev.mtime.getTime()) {
                 logger.debug(`Persistence file changed for session, reloading graph...`);
                 this.load();
             }
         });
+        watcher.unref();
     }
 
     /**
