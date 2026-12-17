@@ -14,7 +14,7 @@ import { BRAND_CONFIG, resolveFontPaths } from "../../brand/index.js";
 import { GapReportSchema } from "./schemas.js";
 
 const require = createRequire(import.meta.url);
-const PdfPrinter = require("pdfmake/js/printer").default;
+const PdfPrinter = require("pdfmake/js/Printer").default;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
