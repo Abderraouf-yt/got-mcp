@@ -57,3 +57,7 @@ project-deep-scan/
 
 tests/tmp_sync/
 
+
+# Release archives (build outputs, never commit)
+*.tgz
+visualizer/deploy.zip
