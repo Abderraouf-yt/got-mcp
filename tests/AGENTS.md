@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Regression suite for the graph engine, evidence ingestion, perspectives, reporter and persistence layers.
+Regression suite for the graph engine and the persistence layer: governance limits, aggregation, pruning, beam search, self-reflection, controller loop, session isolation, output-schema validation and persistence sync/resilience.
 
 ## Ownership
 

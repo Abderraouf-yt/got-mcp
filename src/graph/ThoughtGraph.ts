@@ -72,13 +72,6 @@ export class ThoughtGraph {
     private isSaving: boolean = false;
     private saveQueue: Promise<void> = Promise.resolve();
 
-    // O(1) Task Discovery Indices (Framework C)
-    private indexExecutionState = {
-        queued: new Set<string>(),
-        processing: new Set<string>(),
-        done: new Set<string>()
-    };
-
     constructor(persistencePath?: string, limits?: Partial<GraphLimits>) {
         this.nodes = new Map();
         this.edges = [];
@@ -258,15 +251,9 @@ export class ThoughtGraph {
             if (!state) return;
 
             this.nodes.clear();
-            this.indexExecutionState.queued.clear();
-            this.indexExecutionState.processing.clear();
-            this.indexExecutionState.done.clear();
 
             state.nodes.forEach((node) => {
                 this.nodes.set(node.id, node);
-                if (node.executionState) {
-                    this.indexExecutionState[node.executionState].add(node.id);
-                }
             });
 
             this.edges = state.edges;
@@ -432,106 +419,6 @@ export class ThoughtGraph {
     }
 
     /**
-     * Atomically claim or update the execution state of a node (Swarm Orchestration).
-     * @param id - Node ID
-     * @param expectedOldState - The state we expect the node to be in (e.g. 'queued')
-     * @param newState - The new state to apply
-     * @param agentId - The authorId claiming it, if applicable
-     * @throws {ThoughtGraphError} if the state doesn't match (race condition prevented)
-     */
-    async updateNodeExecutionState(id: string, expectedOldState: "queued" | "processing" | "done" | undefined, newState: "queued" | "processing" | "done", agentId?: string): Promise<void> {
-        const node = this.nodes.get(id);
-        if (!node) {
-            throw new ThoughtGraphNotFoundError(id);
-        }
-
-        if (expectedOldState) {
-            if (node.executionState !== expectedOldState) {
-                throw new ThoughtGraphError(
-                    `Failed to update execution state from '${expectedOldState}' to '${newState}'. ` +
-                    `Node is currently in '${node.executionState}'. ` +
-                    `This prevents race conditions between competing swarm agents.`
-                );
-            }
-            // Remove from old O(1) Index Set
-            this.indexExecutionState[expectedOldState].delete(id);
-        } else if (node.executionState) {
-            // If we weren't expecting a specific state, just clean up whatever it was in
-            this.indexExecutionState[node.executionState].delete(id);
-        }
-
-        // Add to new O(1) Index Set
-        this.indexExecutionState[newState].add(id);
-
-        const updatedNode: ThoughtNode = {
-            ...node,
-            executionState: newState,
-            authorId: agentId ?? node.authorId,
-            updatedAt: new Date().toISOString()
-        };
-
-        this.nodes.set(id, updatedNode);
-        await this.requestSave();
-    }
-
-    /**
-     * SOTA Context Firewall: Compiles the exact reasoning context for a specific node,
-     * filtering out all lateral branches.
-     * @param nodeId - The target node that requires restricted context extraction
-     * @param ignorePruned - If true, stops traversing upwards if it hits a rejected or zero-score node (Context Firewall improvement)
-     */
-    compileNodeContext(nodeId: string, ignorePruned: boolean = true): ThoughtNode[] {
-        const targetNode = this.nodes.get(nodeId);
-        if (!targetNode) {
-            throw new ThoughtGraphNotFoundError(nodeId);
-        }
-
-        const contextNodes = new Map<string, ThoughtNode>();
-
-        // Always include the target node itself
-        contextNodes.set(nodeId, targetNode);
-
-        // Recursively traverse backwards through all incoming edges
-        const traverseBackwards = (currentId: string) => {
-            const currentTargetNode = this.nodes.get(currentId);
-            if (!currentTargetNode) return;
-
-            const incomingEdges = this.edges.filter(e => e.to === currentId);
-            for (const edge of incomingEdges) {
-                const parentNode = this.nodes.get(edge.from);
-                if (parentNode && !contextNodes.has(parentNode.id)) {
-                    // Context Firewall: Stop traversing this path if the parent is explicitly rejected or soft-pruned to 0
-                    if (ignorePruned && (parentNode.status === 'rejected' || parentNode.score === 0)) {
-                        continue;
-                    }
-                    contextNodes.set(parentNode.id, parentNode);
-                    traverseBackwards(parentNode.id);
-                }
-            }
-            // Follow explicit dependencies
-            if (currentTargetNode.dependencies && Array.isArray(currentTargetNode.dependencies)) {
-                for (const depId of currentTargetNode.dependencies) {
-                    const depNode = this.nodes.get(depId);
-                    if (depNode && !contextNodes.has(depNode.id)) {
-                        // Context Firewall: Stop here if soft-pruned
-                        if (ignorePruned && (depNode.status === 'rejected' || depNode.score === 0)) {
-                            continue;
-                        }
-                        contextNodes.set(depNode.id, depNode);
-                        traverseBackwards(depNode.id);
-                    }
-                }
-            }
-        };
-
-        // Start from the target node
-        traverseBackwards(nodeId);
-
-        // Sort topologically or chronologically to ensure context is read in order
-        return Array.from(contextNodes.values()).sort((a, b) =>
-            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-        );
-    }/**
      * Retrieve a specific thought node by ID.
      * @param id - Node ID to retrieve
      * @returns The node if found, undefined otherwise
@@ -570,30 +457,6 @@ export class ThoughtGraph {
      */
     getNodesByStatus(status: ThoughtStatus): ThoughtNode[] {
         return Array.from(this.nodes.values()).filter((node) => node.status === status);
-    }
-
-    /**
-     * Query nodes by specific metadata/swarm fields.
-     * Uses O(1) Swarm Task Indices when querying strictly by executionState for massive scale task discovery.
-     * @param filter - Object containing optional fields: executionState, agentTarget, status, authorId
-     */
-    queryNodes(filter: { executionState?: string; agentTarget?: string; status?: string; authorId?: string; }): ThoughtNode[] {
-        // Optimization: If we are ONLY querying by executionState (the primary Swarm PULL pattern)
-        if (filter.executionState && !filter.agentTarget && !filter.status && !filter.authorId) {
-            const index = this.indexExecutionState[filter.executionState as keyof typeof this.indexExecutionState];
-            if (index) {
-                return Array.from(index).map(id => this.nodes.get(id)!).filter(Boolean);
-            }
-        }
-
-        // Fallback for complex cross-filtered queries
-        return Array.from(this.nodes.values()).filter(node => {
-            if (filter.executionState && node.executionState !== filter.executionState) return false;
-            if (filter.agentTarget && node.agentTarget !== filter.agentTarget) return false;
-            if (filter.status && node.status !== filter.status) return false;
-            if (filter.authorId && node.authorId !== filter.authorId) return false;
-            return true;
-        });
     }
 
     /**
@@ -972,7 +835,7 @@ export class ThoughtGraph {
 
     /**
      * Compute structured observability metrics for the graph.
-     * Used by the get_graph_metrics tool and monitoring.
+     * Used by the controller loop metrics and monitoring.
      */
     getMetrics(): GraphMetrics {
         const allNodes = Array.from(this.nodes.values());
@@ -1042,9 +905,6 @@ export class ThoughtGraph {
      */
     async clear(): Promise<void> {
         this.nodes.clear();
-        this.indexExecutionState.queued.clear();
-        this.indexExecutionState.processing.clear();
-        this.indexExecutionState.done.clear();
         this.edges = [];
         this.nodeCounter = 0;
 
@@ -1086,51 +946,6 @@ export class ThoughtGraph {
     // ==========================================
     // SNAPSHOT / REPLAY METHODS
     // ==========================================
-
-    /**
-     * Export a full snapshot of the graph state for replay/recovery.
-     * Returns a serializable object that can be saved and restored later.
-     */
-    exportSnapshot(): { nodes: ThoughtNode[]; edges: ThoughtEdge[]; nodeCounter: number; timestamp: string; version: string; stateVersion: number } {
-        return {
-            nodes: Array.from(this.nodes.values()),
-            edges: [...this.edges],
-            nodeCounter: this.nodeCounter,
-            timestamp: new Date().toISOString(),
-            version: "3.0.0",
-            stateVersion: this.stateVersion,
-        };
-    }
-
-    /**
-     * Restore graph state from a snapshot.
-     * Completely replaces current state for deterministic replay.
-     */
-    async restoreSnapshot(snapshot: { nodes: ThoughtNode[]; edges: ThoughtEdge[]; nodeCounter: number }): Promise<void> {
-        let backupNodes: Map<string, ThoughtNode> | undefined;
-        let backupEdges: ThoughtEdge[] | undefined;
-
-        try {
-            // Backup current state in case save fails
-            backupNodes = new Map(this.nodes);
-            backupEdges = [...this.edges];
-
-            this.nodes.clear();
-            snapshot.nodes.forEach(n => this.nodes.set(n.id, n));
-            this.edges = [...snapshot.edges];
-            this.nodeCounter = snapshot.nodeCounter;
-
-            await this.save(); // wait for save here since it's a massive overwrite
-        } catch (error) {
-            // If save fails, revert to backup
-            logger.error("Failed to save snapshot, reverting to previous state:", error);
-            if (backupNodes) this.nodes = backupNodes;
-            if (backupEdges) this.edges = backupEdges;
-            // Note: nodeCounter might not be perfectly restored without a full snapshot of it
-            // but for recovery, nodes/edges are most critical.
-            throw error; // Re-throw to indicate failure
-        }
-    }
 
     // ==========================================
     // CONCURRENCY: OPERATION LOCK
@@ -1587,75 +1402,6 @@ export class ThoughtGraph {
         return Math.max(0, Math.min(score, 1.0));
     }
 
-    /**
-     * Export the validated reasoning path terminating at a specific node
-     * structured strictly for the standard `@mcp:memory` Knowledge Graph format.
-     */
-    exportProvenMemory(leafNodeId?: string) {
-        const leaf = leafNodeId ? this.nodes.get(leafNodeId) : (() => {
-            const p = this.findWinningPath({ beamWidth: 1 }).path;
-            return p.length > 0 ? p[p.length - 1] : undefined;
-        })();
-
-        if (!leaf) {
-            throw new Error("No valid leaf node found to export memory from.");
-        }
-
-        const visited = new Set<string>();
-        const queue = [leaf.id];
-        const entities: { name: string; entityType: string; observations: string[] }[] = [];
-        const relations: { from: string; to: string; relationType: string }[] = [];
-
-        while (queue.length > 0) {
-            const currentId = queue.shift()!;
-            if (visited.has(currentId)) continue;
-            visited.add(currentId);
-
-            const node = this.nodes.get(currentId);
-            if (!node) continue;
-
-            // Only include non-rejected nodes to maintain the logically sound path
-            if (node.status === "rejected") continue;
-
-            const observations = [
-                node.thought,
-                `Score: ${node.score}`,
-                `Status: ${node.status}`
-            ];
-
-            if (node.metadata?.confidence) {
-                observations.push(`Confidence: ${JSON.stringify(node.metadata.confidence)}`);
-            }
-            if (node.metadata?.synthesis) {
-                observations.push(`Synthesis: ${node.metadata.synthesis}`);
-            }
-
-            entities.push({
-                name: `Thought ${node.id}`,
-                entityType: "ThoughtNode",
-                observations
-            });
-
-            // Find parents to continue backward traversal
-            const incomingEdges = this.edges.filter(e => e.to === currentId);
-            for (const edge of incomingEdges) {
-                const parent = this.nodes.get(edge.from);
-                if (parent && parent.status !== "rejected") {
-                    queue.push(edge.from);
-                    relations.push({
-                        from: `Thought ${edge.from}`,
-                        to: `Thought ${currentId}`,
-                        relationType: edge.relation === "contradiction" ? "contradicts" :
-                            edge.relation === "refinement" ? "refines" :
-                                edge.relation === "aggregation" ? "aggregates" :
-                                    edge.relation === "branch" ? "branches_to" : "supports"
-                    });
-                }
-            }
-        }
-
-        return { entities: entities.reverse(), relations: relations.reverse() };
-    }
 }
 
 // ==========================================

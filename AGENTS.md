@@ -80,8 +80,8 @@ Default section order:
 
 ## Project
 
-**got-mcp** (`@abderraouf-yt/got-mcp`) — Graph of Thoughts MCP server: a bounded, auditable reasoning DAG for AI agents, served over MCP Stdio with an Express HTTP/SSE bridge for the visualizer.
-Stack: TypeScript (ESM, strict), Node >= 20, `@modelcontextprotocol/sdk`, Express 5, Zod 4, pdfmake, Handlebars, proper-lockfile.
+**got-mcp** (`@abderraouf-yt/got-mcp`) — Graph of Thoughts MCP server: a bounded, inspectable reasoning DAG for AI agents, served over MCP Stdio with an Express HTTP/SSE bridge for the visualizer.
+Stack: TypeScript (ESM, strict), Node >= 20, `@modelcontextprotocol/sdk`, Express 5, Zod 4, proper-lockfile. 9 MCP tools.
 Run: `npm ci && npm run build && npm start` (stdio MCP + HTTP bridge, port `THOUGHT_GRAPH_HTTP_PORT`, default 3001). Test: `npm test`.
 Companion app: `visualizer/` (React/Vite graph viewer), its own npm package.
 
@@ -266,21 +266,23 @@ src/
 ├── graph/
 │   ├── ThoughtGraph.ts    # Core DAG engine
 │   └── index.ts
-├── context/
-│   └── ContextStore.ts    # Session-scoped context
 ├── server/
 │   ├── mcp.ts            # MCP protocol handlers
 │   ├── http.ts           # Express HTTP bridge
 │   ├── logger.ts         # Structured logging
-│   └── tools/            # MCP tool implementations
-│       ├── core.ts
-│       ├── got.ts
-│       └── ...
+│   └── tools/            # MCP tool implementations (9 tools)
+│       ├── core.ts       # propose_thought, evaluate_thought, reset_graph
+│       ├── got.ts        # get_thought_graph, aggregate_thoughts, prune_branch, find_winning_path
+│       ├── orchestration.ts  # reflect_and_refine, run_controller_loop
+│       ├── perspectives.ts   # heuristic seeding helper (controller-loop autoSeed)
+│       └── schemas.ts
 ├── types.ts              # Shared interfaces
 └── index.ts              # Entry point
 tests/
 ├── ThoughtGraph.test.ts
-└── ThoughtGraph.comprehensive.test.ts
+├── ThoughtGraph.comprehensive.test.ts
+├── persistence_sync.test.ts
+└── persistence_resilience.test.ts
 ```
 
 ---

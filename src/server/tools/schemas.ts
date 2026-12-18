@@ -57,35 +57,6 @@ export const WinningPathSchema = z.object({
     beamWidth: z.number().optional().describe("The beam width used for the search")
 }).describe("The result of a path convergence operation");
 
-export const GapItemSchema = z.object({
-    id: z.string().describe("Unique identifier for the gap"),
-    title: z.string().describe("Short title of the identified gap"),
-    description: z.string().describe("Detailed description of the finding"),
-    remediation: z.string().describe("Recommended action to close the gap"),
-    category: z.string().describe("Classification (e.g., Security, Compliance)"),
-    severity: z.enum(["low", "medium", "high", "critical"]).describe("Risk severity level"),
-    evidence: z.array(z.object({
-        path: z.string(),
-        attribute: z.string().optional(),
-        value: z.any().optional()
-    })).optional().describe("Verifiable data points linked to this gap")
-}).describe("An identified compliance or architectural gap");
-
-export const GapReportSchema = z.object({
-    sessionId: z.string().describe("Identifier of the reasoning session"),
-    title: z.string().describe("Report title"),
-    executiveSummary: z.string().describe("High-level summary of findings"),
-    readinessScore: z.number().min(0).max(100).describe("Overall readiness percentage"),
-    gaps: z.array(GapItemSchema).describe("List of identified gaps"),
-    winningPathIds: z.array(z.string()).describe("The reasoning path that led to these findings"),
-    generatedAt: z.string().describe("ISO 8601 generation timestamp"),
-    metadata: z.object({
-        totalNodes: z.number(),
-        totalGaps: z.number(),
-        methodology: z.string()
-    }).describe("Report generation metadata")
-}).describe("A professional analysis report exported from the graph");
-
 export const IterationLogSchema = z.object({
     iteration: z.number(),
     nodesScored: z.number(),

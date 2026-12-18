@@ -3,26 +3,24 @@
  * Production Readiness Audit — SOTA GoT Engine Validation
  * 
  * Covers: Governance, Aggregation, Pruning, Beam Search, Self-Reflection,
- *         Context Firewall, Swarm Orchestration, Snapshot/Restore,
- *         Reasoning Trace, Memory Export, Controller Loop, Session Isolation
+ *         Controller Loop, Session Isolation, Output Schema Validation
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { ThoughtGraph, getGraphInstance, resetGraphInstance, ThoughtGraphError, ThoughtGraphNotFoundError } from "../src/graph/ThoughtGraph.js";
-import { ContextStore } from "../src/context/ContextStore.js";
 import { validateOutput } from "./utils/schema_validator.js";
 import { 
     ThoughtNodeSchema, 
     ThoughtEdgeSchema, 
     GraphStateSchema, 
     WinningPathSchema,
-    GapReportSchema,
     ControllerLoopResultSchema
 } from "../src/server/tools/schemas.js";
 
 // ==========================================
 // 1. GOVERNANCE LIMITS
 // ==========================================
+
 describe("Governance Limits", () => {
     test("should enforce node cap", async () => {
         const graph = new ThoughtGraph(undefined, { maxNodes: 3 });
@@ -96,6 +94,7 @@ describe("Governance Limits", () => {
 // ==========================================
 // 2. AGGREGATION
 // ==========================================
+
 describe("Aggregation (Weighted Synthesis)", () => {
     test("should compute weighted score correctly", async () => {
         const graph = new ThoughtGraph();
@@ -165,6 +164,7 @@ describe("Aggregation (Weighted Synthesis)", () => {
 // ==========================================
 // 3. PRUNING (Hard + Soft modes)
 // ==========================================
+
 describe("Pruning", () => {
     test("hard prune: should set score=0 and status=rejected for entire subtree", async () => {
         const graph = new ThoughtGraph();
@@ -232,6 +232,7 @@ describe("Pruning", () => {
 // ==========================================
 // 4. BEAM SEARCH / CONVERGENCE
 // ==========================================
+
 describe("Beam Search (find_winning_path)", () => {
     test("greedy: should find single best path root→leaf", async () => {
         const graph = new ThoughtGraph();
@@ -311,6 +312,7 @@ describe("Beam Search (find_winning_path)", () => {
 // ==========================================
 // 5. SELF-REFLECTION (v4.0)
 // ==========================================
+
 describe("Self-Reflection (reflect_and_refine)", () => {
     test("should compute composite score correctly (weighted formula)", async () => {
         const graph = new ThoughtGraph();
@@ -384,277 +386,7 @@ describe("Self-Reflection (reflect_and_refine)", () => {
 // ==========================================
 // 6. CONTEXT FIREWALL (compile_node_context)
 // ==========================================
-describe("Context Firewall (compile_node_context)", () => {
-    test("should return only lineage nodes, not lateral branches", async () => {
-        const graph = new ThoughtGraph();
-        const root = await graph.addNode("Root question");
-        const pathA = await graph.addNode("Relevant path");
-        const pathB = await graph.addNode("Lateral noise");
-        const leaf = await graph.addNode("Conclusion on path A");
 
-        await graph.addEdge(root, pathA, "branch");
-        await graph.addEdge(root, pathB, "branch");
-        await graph.addEdge(pathA, leaf, "refinement");
-
-        const context = graph.compileNodeContext(leaf);
-        const contextIds = context.map(n => n.id);
-
-        assert.ok(contextIds.includes(root), "Should include root ancestor");
-        assert.ok(contextIds.includes(pathA), "Should include direct parent");
-        assert.ok(contextIds.includes(leaf), "Should include target node itself");
-        assert.ok(!contextIds.includes(pathB), "Should NOT include lateral branch");
-    });
-
-    test("should filter out rejected/pruned nodes when ignorePruned=true", async () => {
-        const graph = new ThoughtGraph();
-        const root = await graph.addNode("Root");
-        const pruned = await graph.addNode("Pruned parent");
-        const child = await graph.addNode("Child of pruned");
-
-        await graph.addEdge(root, pruned, "branch");
-        await graph.addEdge(pruned, child, "refinement");
-
-        // Hard-prune the middle node
-        await graph.pruneFromNode(pruned, "Dead end", { mode: "hard" });
-
-        // child is still in the graph but its parent is rejected
-        const context = graph.compileNodeContext(child, true);
-        const contextIds = context.map(n => n.id);
-
-        assert.ok(!contextIds.includes(pruned), "Should filter out rejected parent");
-    });
-
-    test("should follow explicit dependencies", async () => {
-        const graph = new ThoughtGraph();
-        const dep = await graph.addNode("Dependency node");
-        const target = await graph.addNode("Target with dependency");
-        await graph.updateNode(target, { dependencies: [dep] });
-
-        const context = graph.compileNodeContext(target);
-        const contextIds = context.map(n => n.id);
-
-        assert.ok(contextIds.includes(dep), "Should include explicit dependency");
-        assert.ok(contextIds.includes(target), "Should include target itself");
-    });
-});
-
-// ==========================================
-// 7. SWARM ORCHESTRATION
-// ==========================================
-describe("Swarm Orchestration", () => {
-    test("CAS claim: should prevent race condition on state transition", async () => {
-        const graph = new ThoughtGraph();
-        const taskId = await graph.addNode("Swarm task");
-        await graph.updateNodeExecutionState(taskId, undefined, "queued");
-
-        // First agent claims it
-        await graph.updateNodeExecutionState(taskId, "queued", "processing", "agent-1");
-
-        // Second agent tries to claim the same task — should fail
-        await assert.rejects(
-            async () => await graph.updateNodeExecutionState(taskId, "queued", "processing", "agent-2"),
-            { message: /race condition/i }
-        );
-    });
-
-    test("O(1) index: queryNodes by executionState should return indexed results", async () => {
-        const graph = new ThoughtGraph();
-        const t1 = await graph.addNode("Task 1");
-        const t2 = await graph.addNode("Task 2");
-        const t3 = await graph.addNode("Task 3");
-
-        await graph.updateNodeExecutionState(t1, undefined, "queued");
-        await graph.updateNodeExecutionState(t2, undefined, "queued");
-        await graph.updateNodeExecutionState(t3, undefined, "done");
-
-        const queued = graph.queryNodes({ executionState: "queued" });
-        assert.strictEqual(queued.length, 2, "Should find 2 queued tasks");
-
-        const done = graph.queryNodes({ executionState: "done" });
-        assert.strictEqual(done.length, 1, "Should find 1 done task");
-    });
-
-    test("queryNodes: should filter by agentTarget", async () => {
-        const graph = new ThoughtGraph();
-        const t1 = await graph.addNode("Task for agent A");
-        const t2 = await graph.addNode("Task for agent B");
-
-        await graph.updateNode(t1, { agentTarget: "analyst" });
-        await graph.updateNode(t2, { agentTarget: "coder" });
-
-        const analysts = graph.queryNodes({ agentTarget: "analyst" });
-        assert.strictEqual(analysts.length, 1);
-        assert.strictEqual(analysts[0].id, t1);
-    });
-
-    test("queryNodes: should filter by authorId", async () => {
-        const graph = new ThoughtGraph();
-        const t1 = await graph.addNode("Written by A");
-        const t2 = await graph.addNode("Written by B");
-
-        await graph.updateNode(t1, { authorId: "agent-A" });
-        await graph.updateNode(t2, { authorId: "agent-B" });
-
-        const byA = graph.queryNodes({ authorId: "agent-A" });
-        assert.strictEqual(byA.length, 1);
-        assert.strictEqual(byA[0].id, t1);
-    });
-});
-
-// ==========================================
-// 8. SNAPSHOT / RESTORE
-// ==========================================
-describe("Snapshot / Restore", () => {
-    test("round-trip: exportSnapshot → restoreSnapshot should preserve graph state", async () => {
-        const graph = new ThoughtGraph();
-        const a = await graph.addNode("Alpha");
-        const b = await graph.addNode("Beta");
-        await graph.addEdge(a, b, "support");
-        await graph.updateNode(a, { score: 0.95 });
-
-        const snapshot = graph.exportSnapshot();
-
-        // Clear and verify empty
-        await graph.clear();
-        assert.strictEqual(graph.size, 0);
-
-        // Restore
-        await graph.restoreSnapshot(snapshot);
-        assert.strictEqual(graph.size, 2);
-
-        const restoredA = graph.getNode(a);
-        assert.ok(restoredA, "Node A should be restored");
-        assert.strictEqual(restoredA!.score, 0.95);
-
-        const edges = graph.getGraph().edges;
-        assert.strictEqual(edges.length, 1);
-        assert.strictEqual(edges[0].relation, "support");
-    });
-
-    test("snapshot should include version and timestamp", () => {
-        const graph = new ThoughtGraph();
-        const snapshot = graph.exportSnapshot();
-
-        assert.ok(snapshot.timestamp, "Should have ISO timestamp");
-        assert.ok(snapshot.version, "Should have version string");
-        assert.strictEqual(typeof snapshot.nodeCounter, "number");
-    });
-});
-
-// ==========================================
-// 9. REASONING TRACE EXPORT
-// ==========================================
-describe("Reasoning Trace Export", () => {
-    test("should export Long CoT format with steps", async () => {
-        const graph = new ThoughtGraph();
-        const root = await graph.addNode("Question");
-        const step = await graph.addNode("Analysis");
-        const answer = await graph.addNode("Conclusion");
-
-        await graph.updateNode(root, { score: 0.6 });
-        await graph.updateNode(step, { score: 0.8 });
-        await graph.updateNode(answer, { score: 0.9 });
-
-        await graph.addEdge(root, step, "refinement");
-        await graph.addEdge(step, answer, "refinement");
-
-        const trace = graph.exportReasoningTrace();
-
-        assert.ok(trace.steps.length > 0, "Trace should have steps");
-        assert.ok(trace.exportedAt, "Should have exportedAt timestamp");
-        assert.strictEqual(trace.totalNodes, 3);
-        assert.strictEqual(trace.totalEdges, 2);
-        assert.ok(trace.conclusion.length > 0, "Should have conclusion text");
-    });
-
-    test("should include reflections in trace steps", async () => {
-        const graph = new ThoughtGraph();
-        const root = await graph.addNode("Hypothesis");
-        await graph.updateNode(root, { score: 0.7 });
-
-        await graph.reflectAndRefine(
-            root,
-            "Needs verification",
-            { factual: 0.8, logical: 0.7, relevance: 0.9, novelty: 0.5 }
-        );
-
-        const trace = graph.exportReasoningTrace();
-        const rootStep = trace.steps.find(s => s.nodeId === root);
-
-        if (rootStep) {
-            assert.ok(Array.isArray(rootStep.reflections), "Step should have reflections array");
-        }
-    });
-
-    test("empty graph should return valid empty trace", () => {
-        const graph = new ThoughtGraph();
-        const trace = graph.exportReasoningTrace();
-
-        assert.strictEqual(trace.steps.length, 0);
-        assert.strictEqual(trace.compositeScore, 0);
-        assert.ok(trace.exportedAt);
-    });
-});
-
-// ==========================================
-// 10. MEMORY EXPORT (exportProvenMemory)
-// ==========================================
-describe("Memory Export (`@mcp:memory` format)", () => {
-    test("should export entities and relations in KG format", async () => {
-        const graph = new ThoughtGraph();
-        const root = await graph.addNode("Root insight");
-        const detail = await graph.addNode("Supporting evidence");
-
-        await graph.updateNode(root, { score: 0.8 });
-        await graph.updateNode(detail, { score: 0.9 });
-
-        await graph.addEdge(root, detail, "support");
-
-        const memory = graph.exportProvenMemory(detail);
-
-        assert.ok(memory.entities.length > 0, "Should have entities");
-        assert.ok(memory.relations.length > 0, "Should have relations");
-
-        // Entities should follow the naming convention
-        const entityNames = memory.entities.map(e => e.name);
-        assert.ok(entityNames.some(n => n.startsWith("Thought ")), "Entities should be named 'Thought <id>'");
-
-        // All entities should be ThoughtNode type
-        assert.ok(memory.entities.every(e => e.entityType === "ThoughtNode"));
-    });
-
-    test("should exclude rejected nodes from memory export", async () => {
-        const graph = new ThoughtGraph();
-        const root = await graph.addNode("Valid");
-        const bad = await graph.addNode("Invalid");
-        const leaf = await graph.addNode("Leaf");
-
-        await graph.addEdge(root, bad, "branch");
-        await graph.addEdge(bad, leaf, "branch");
-
-        // Reject the middle node
-        await graph.pruneFromNode(bad, "Wrong", { mode: "hard" });
-
-        // Export from the leaf — should skip rejected ancestors
-        const memory = graph.exportProvenMemory(leaf);
-        const entityNames = memory.entities.map(e => e.name);
-
-        assert.ok(!entityNames.includes(`Thought ${bad}`), "Rejected nodes should be excluded");
-    });
-
-    test("should throw for empty graph with no leaf", () => {
-        const graph = new ThoughtGraph();
-
-        assert.throws(
-            () => graph.exportProvenMemory(),
-            { message: /no valid leaf/i }
-        );
-    });
-});
-
-// ==========================================
-// 11. CONTROLLER LOOP
-// ==========================================
 describe("Controller Loop (run_controller_loop)", () => {
     test("should return complete result structure", async () => {
         const graph = new ThoughtGraph();
@@ -716,6 +448,7 @@ describe("Controller Loop (run_controller_loop)", () => {
 // ==========================================
 // 12. SESSION ISOLATION
 // ==========================================
+
 describe("Session Isolation", () => {
     test("separate ThoughtGraph instances should not share state", async () => {
         const graph1 = new ThoughtGraph();
@@ -746,86 +479,7 @@ describe("Session Isolation", () => {
 // ==========================================
 // 13. CONTEXT STORE (Bonus)
 // ==========================================
-describe("Context Store", () => {
-    test("set/get should store and retrieve values", () => {
-        const store = new ContextStore();
-        store.set("team_size", 12, "user_input");
 
-        assert.strictEqual(store.get("team_size"), 12);
-    });
-
-    test("getWithProvenance should return full metadata", () => {
-        const store = new ContextStore();
-        store.set("budget", "$50k", "propose_thought:node_2");
-
-        const entry = store.getWithProvenance("budget");
-        assert.ok(entry);
-        assert.strictEqual(entry!.value, "$50k");
-        assert.strictEqual(entry!.source, "propose_thought:node_2");
-        assert.ok(entry!.updatedAt);
-    });
-
-    test("list should return keys and sources without values", () => {
-        const store = new ContextStore();
-        store.set("key1", "val1", "src1");
-        store.set("key2", "val2", "src2");
-
-        const listing = store.list();
-        assert.strictEqual(listing.length, 2);
-        assert.ok(listing.every(item => "key" in item && "source" in item));
-        assert.ok(!listing.some(item => "value" in item), "List should not expose values");
-    });
-
-    test("delete should remove entries", () => {
-        const store = new ContextStore();
-        store.set("temp", "data", "test");
-        assert.ok(store.has("temp"));
-
-        store.delete("temp");
-        assert.ok(!store.has("temp"));
-        assert.strictEqual(store.get("temp"), undefined);
-    });
-
-    test("clear should empty the entire store", () => {
-        const store = new ContextStore();
-        store.set("a", 1, "s");
-        store.set("b", 2, "s");
-
-        store.clear();
-        assert.strictEqual(store.size, 0);
-    });
-});
-
-// ==========================================
-// 14. OBSERVABILITY METRICS
-// ==========================================
-describe("Graph Metrics", () => {
-    test("should return accurate counts and ratios", async () => {
-        const graph = new ThoughtGraph();
-        const a = await graph.addNode("Active node");
-        const b = await graph.addNode("To be rejected");
-        const c = await graph.addNode("Validated");
-
-        await graph.addEdge(a, b, "branch");
-        await graph.addEdge(a, c, "branch");
-
-        await graph.updateNode(b, { status: "rejected", score: 0 });
-        await graph.updateNode(c, { status: "validated", score: 0.9 });
-
-        const metrics = graph.getMetrics();
-
-        assert.strictEqual(metrics.nodeCount, 3);
-        assert.strictEqual(metrics.edgeCount, 2);
-        assert.strictEqual(metrics.rejectedCount, 1);
-        assert.strictEqual(metrics.validatedCount, 1);
-        assert.strictEqual(metrics.rootCount, 1);
-        assert.ok(metrics.pruneRatio > 0, "Prune ratio should reflect rejected nodes");
-    });
-});
-
-// ==========================================
-// 15. SCHEMA VALIDATION (Antigravity 2026)
-// ==========================================
 describe("Output Schema Validation", () => {
     test("get_thought_graph should match GraphStateSchema", async () => {
         const graph = new ThoughtGraph();

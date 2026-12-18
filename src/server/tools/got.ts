@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ThoughtGraph, getGraphInstance } from "../../graph/index.js";
 import { logger } from "../logger.js";
-import { ThoughtNodeSchema, ThoughtEdgeSchema, WinningPathSchema, GraphStateSchema } from "./schemas.js";
+import { WinningPathSchema, GraphStateSchema } from "./schemas.js";
 
 export function registerGotTools(server: McpServer, defaultGraph: ThoughtGraph, notifyUpdate: (sessionId?: string) => void) {
     server.registerTool(
@@ -167,57 +167,4 @@ export function registerGotTools(server: McpServer, defaultGraph: ThoughtGraph, 
         }
     );
 
-    server.registerTool(
-        "get_graph_metrics",
-        {
-            description: "Retrieve live metrics: node count, max depth, prune ratio, etc.",
-            inputSchema: z.object({
-                sessionId: z.string().optional().describe("Session ID for isolated reasoning paths"),
-            }),
-            annotations: { readOnlyHint: true },
-            outputSchema: z.object({
-                metrics: z.object({
-                    nodeCount: z.number(),
-                    edgeCount: z.number(),
-                    maxDepth: z.number(),
-                    avgScore: z.number(),
-                    pruneRatio: z.number(),
-                    activeCount: z.number(),
-                    validatedCount: z.number(),
-                    rejectedCount: z.number(),
-                    rootCount: z.number()
-                }).describe("Current graph health and activity metrics"),
-                limits: z.object({
-                    maxNodes: z.number(),
-                    maxDepth: z.number(),
-                    maxBranchFactor: z.number()
-                }).passthrough().describe("Active engine-level governance limits")
-            }).describe("Graph statistics and governance state")
-        },
-        async ({ sessionId }) => {
-            try {
-                const graph = sessionId ? getGraphInstance(sessionId) : defaultGraph;
-                const metrics = graph.getMetrics();
-                const limits = graph.getLimits();
-
-                const summary = [
-                    `Nodes: ${metrics.nodeCount}/${limits.maxNodes}`,
-                    `Edges: ${metrics.edgeCount}`,
-                    `Max Depth: ${metrics.maxDepth}/${limits.maxDepth}`,
-                    `Avg Score: ${metrics.avgScore}`,
-                    `Prune Ratio: ${Math.round(metrics.pruneRatio * 100)}%`,
-                    `Active: ${metrics.activeCount} | Validated: ${metrics.validatedCount} | Rejected: ${metrics.rejectedCount}`,
-                    `Roots: ${metrics.rootCount}`,
-                ].join("\n");
-
-                return {
-                    content: [{ type: "text" as const, text: `Graph Metrics:\n${summary}` }],
-                    structuredContent: { metrics, limits },
-                };
-            } catch (err) {
-                logger.error(`Error in get_graph_metrics: ${err}`);
-                return { content: [{ type: "text" as const, text: `Error: ${err instanceof Error ? err.message : String(err)}` }], isError: true };
-            }
-        }
-    );
 }
