@@ -101,7 +101,11 @@ Everything else — `docs/`, `_agents/`, `.github/`, `assets/` — stays owned b
 
 ## Local contracts — agentic coding standards
 
-This section supplements the existing `.github/copilot-instructions.md`.
+### Domain vocabulary
+
+- Relation types: `refinement`, `contradiction`, `support`, `branch`, `aggregation`, `reflection`
+- Node statuses: `active`, `validated`, `rejected`, `branching`
+- Every tool declares `inputSchema` (Zod), `outputSchema`, `annotations` (`readOnlyHint` / `destructiveHint`) and returns `structuredContent` alongside text.
 
 ## 1. Build, Lint, and Test Commands
 
@@ -216,7 +220,7 @@ async addNode(thought: string, id?: string): Promise<string>
 - Atomic writes: write to temp file → rename for total atomicity
 - Watch file interval: 500ms for responsiveness
 
-### Security (from copilot-instructions.md)
+### Security
 - Never hardcode credentials in any file
 - Validate all user inputs dynamically through Zod
 - Ensure safe cross-process syncing with atomic temp writes
