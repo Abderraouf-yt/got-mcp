@@ -61,8 +61,7 @@ export interface ReasoningStep {
 }
 
 /**
- * Structured reasoning trace for RL model consumption.
- * Exported via the export_reasoning_trace tool.
+ * Structured reasoning trace for RL model consumption — part of the controller loop result.
  */
 export interface ReasoningTrace {
     question: string;
@@ -160,8 +159,8 @@ export interface GraphMetrics {
  */
 export const SERVER_CONFIG = {
     name: "@abderraouf-yt/got-mcp",
-    version: "4.4.0",
-    description: "Graph of Thoughts (GoT) MCP Server — bounded, auditable reasoning with self-reflection and shared context",
+    version: "5.0.0",
+    description: "Graph of Thoughts (GoT) MCP Server — bounded, inspectable reasoning for AI agents",
 } as const;
 
 /**
@@ -169,7 +168,6 @@ export const SERVER_CONFIG = {
  */
 export const RESOURCE_URIS = {
     currentGraph: "thought-graph://current",
-    contextStore: "thought-graph://context",
 } as const;
 
 /**
@@ -209,41 +207,4 @@ export interface Perspective {
     lens: string;
     thought: string;
     weight: number;
-}
-
-/**
- * A single gap identified during reasoning.
- * Mapped from rejected nodes or low-score path branches.
- */
-export interface GapItem {
-    id: string;
-    title: string;
-    description: string;
-    remediation: string;
-    category: string;
-    severity: "low" | "medium" | "high" | "critical";
-    evidence?: {
-        path: string;
-        attribute?: string;
-        value?: any;
-    }[];
-}
-
-/**
- * Structured Gap Analysis report.
- * Can be exported as Markdown or PDF.
- */
-export interface GapReport {
-    sessionId: string;
-    title: string;
-    executiveSummary: string;
-    readinessScore: number;
-    gaps: GapItem[];
-    winningPathIds: string[];
-    generatedAt: string;
-    metadata: {
-        totalNodes: number;
-        totalGaps: number;
-        methodology: string;
-    };
 }
