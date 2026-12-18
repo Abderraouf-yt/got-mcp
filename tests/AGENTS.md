@@ -8,7 +8,7 @@ Regression suite for the graph engine, evidence ingestion, perspectives, reporte
 
 - `tests/*.test.ts` — the suite that `npm test` runs.
 - `tests/utils/schema_validator.ts` — shared helper.
-- `tests/controller-loop.test.mjs`, `tests/live-test.js` — manual integration scripts that import `../dist/...` (run `npm run build` first); not part of `npm test`.
+- `tests/controller-loop.test.mjs` — manual integration script that imports `../dist/...` (run `npm run build` first); not part of `npm test`.
 
 ## Local Contracts
 

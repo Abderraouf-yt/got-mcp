@@ -83,7 +83,7 @@ Default section order:
 **got-mcp** (`@abderraouf-yt/got-mcp`) — Graph of Thoughts MCP server: a bounded, auditable reasoning DAG for AI agents, served over MCP Stdio with an Express HTTP/SSE bridge for the visualizer.
 Stack: TypeScript (ESM, strict), Node >= 20, `@modelcontextprotocol/sdk`, Express 5, Zod 4, pdfmake, Handlebars, proper-lockfile.
 Run: `npm ci && npm run build && npm start` (stdio MCP + HTTP bridge, port `THOUGHT_GRAPH_HTTP_PORT`, default 3001). Test: `npm test`.
-Companion apps: `visualizer/` (React/Vite graph viewer) and `site/` (Vite + Tailwind marketing site), each its own npm package.
+Companion app: `visualizer/` (React/Vite graph viewer), its own npm package.
 
 ## User Preferences
 
@@ -94,9 +94,8 @@ Companion apps: `visualizer/` (React/Vite graph viewer) and `site/` (Vite + Tail
 - `src/AGENTS.md` — core graph engine, MCP tools and HTTP/SSE bridge contracts
 - `tests/AGENTS.md` — node:test suite layout, runner and isolation rules
 - `visualizer/AGENTS.md` — React/Vite graph viewer (`visualizer/` npm package)
-- `site/AGENTS.md` — Vite + Tailwind marketing site (`site/` npm package)
 
-Everything else — `docs/`, `examples/`, `evaluations/`, `_agents/`, `.github/`, `assets/`, `got-mcp-playbook/` — stays owned by this root file.
+Everything else — `docs/`, `_agents/`, `.github/`, `assets/` — stays owned by this root file.
 
 ---
 
