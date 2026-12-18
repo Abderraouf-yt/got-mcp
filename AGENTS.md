@@ -95,7 +95,7 @@ Companion app: `visualizer/` (React/Vite graph viewer), its own npm package.
 - `tests/AGENTS.md` — node:test suite layout, runner and isolation rules
 - `visualizer/AGENTS.md` — React/Vite graph viewer (`visualizer/` npm package)
 
-Everything else — `docs/`, `_agents/`, `.github/`, `assets/` — stays owned by this root file.
+Everything else — `docs/`, `.github/` — stays owned by this root file.
 
 ---
 
