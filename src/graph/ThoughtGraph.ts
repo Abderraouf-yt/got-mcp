@@ -69,6 +69,7 @@ export class ThoughtGraph {
     // Auto-save & Batching state
     private isBatching: boolean = false;
     private isDirty: boolean = false;
+    private isSaving: boolean = false;
     private saveQueue: Promise<void> = Promise.resolve();
 
     // O(1) Task Discovery Indices (Framework C)
@@ -100,12 +101,17 @@ export class ThoughtGraph {
         if (!this.persistencePath) return;
 
         // Poll every 500ms. WatchFile is safer than fs.watch across operating systems for basic JSON sync.
-        fs.watchFile(this.persistencePath, { interval: 500 }, (curr, prev) => {
+        // The watcher is unref'd so it never keeps a short-lived process (tests, one-shot CLI runs) alive.
+        const watcher = fs.watchFile(this.persistencePath, { interval: 500 }, (curr, prev) => {
             if (curr.mtime.getTime() !== prev.mtime.getTime()) {
+                // load() replaces the in-memory graph with the file: never run it while
+                // this instance has unsaved local changes (open batch or in-flight save).
+                if (this.isBatching || this.isSaving) return;
                 logger.debug(`Persistence file changed for session, reloading graph...`);
                 this.load();
             }
         });
+        watcher.unref();
     }
 
     /**
@@ -166,6 +172,7 @@ export class ThoughtGraph {
 
         if (!this.persistencePath) return;
 
+        this.isSaving = true;
         let releaseLock: (() => Promise<void>) | undefined;
         try {
             // Ensure file exists before locking
@@ -233,6 +240,7 @@ export class ThoughtGraph {
             if (releaseLock) {
                 try { await releaseLock(); } catch (e) { /* ignore release errors */ }
             }
+            this.isSaving = false;
         }
     }
 
