@@ -287,6 +287,16 @@ tests/
 
 ---
 
+## Release (npm trusted publishing)
+
+- Workflow: `.github/workflows/publish.yml` — runs on `v*` tag push or manual dispatch; publishes with npm OIDC trusted publishing (`id-token: write`), no `NPM_TOKEN`; provenance is automatic.
+- npmjs.com trusted publisher: user `Abderraouf-yt`, repo `got-mcp`, workflow `publish.yml`, allowed action `npm publish`.
+- OIDC path needs Node >= 22.14 / npm >= 11.5.1 (workflow uses Node 24).
+- Release: bump `package.json`, commit, `git tag vX.Y.Z`, push tag. Tag must equal `package.json` version (guard step fails otherwise).
+- Durable credential rule: no long-lived npm tokens in this repo; bypass-2FA tokens are stage-only (`E_STAGE_REQUIRED`) and are being retired.
+
+---
+
 ## 6. Key Patterns
 
 ### Async Lock for Concurrent Operations

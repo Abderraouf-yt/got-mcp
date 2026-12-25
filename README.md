@@ -126,6 +126,8 @@ npm run build      # tsc → dist/
 npm test           # node:test suite via tsx
 ```
 
+Releases publish via GitHub Actions trusted publishing (OIDC) on `v*` tag push — see `.github/workflows/publish.yml`.
+
 ## License
 
 MIT
